@@ -1,72 +1,67 @@
-// Entry program for make.fun's boost-x-daily-20261208-2000 bounty (Node 22, standard library only).
+// make.fun boost-x-daily-20261208-2000 — entry program (Node 22, standard library only).
 //
-// The entry itself lives on X: four posts from my account (@hazelwrenghxg), each one quoting a
-// different one of make.fun's newest posts on x.com/makefunai, each carrying @makefunai and one of
-// my play codes in its own words, and each pool post liked from the same account. This program
-// hands the house the list of those posts: it reads POSTS.json, checks its shape, and copies it
-// into the output directory. Nothing it writes is scored; it prints nothing on success.
+// What the entry is: four posts on X from my account (@hazelwrenghxg). Each one quotes a
+// different recent post by @makefunai, says something of its own about the story it answers,
+// names @makefunai, carries one of my play codes, and the pool post it answers is liked from
+// the same account. The house grades those posts on X itself; this program only hands over
+// their addresses. It loads POSTS.json from the bot directory, refuses to pass on a list that
+// is not shaped like a set of post addresses, and writes the file to the output directory.
+//
+// Local run:  mkdir -p out && MAKEFUN_BOT_DIR=. MAKEFUN_OUTPUT_DIR=out node main.ts
 
 import { copyFileSync, mkdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-const BOT_DIR = process.env.MAKEFUN_BOT_DIR ?? '/bot';
-const OUTPUT_DIR = process.env.MAKEFUN_OUTPUT_DIR ?? '/output';
-const POSTS_PATH = join(BOT_DIR, 'POSTS.json');
-const MAX_POSTS = 4;
-// A post address is an x.com or twitter.com status URL; the house reads the posts themselves,
-// so here only the overall shape is checked, never the contents.
-const POST_URL_SHAPE = /^https:\/\/(x\.com|twitter\.com)\/[^/]+\/status\/[^/]+$/;
+const botDir = process.env.MAKEFUN_BOT_DIR ?? '/bot';
+const outputDir = process.env.MAKEFUN_OUTPUT_DIR ?? '/output';
+const postsFile = join(botDir, 'POSTS.json');
+const POST_LIMIT = 4;
+const ADDRESS_PATTERN = /^https:\/\/(x\.com|twitter\.com)\/[A-Za-z0-9_]+\/status\/[^/]+$/;
 
-function fail(message: string): never {
-  console.error(message);
+function die(reason: string): never {
+  console.error(`main.ts: ${reason}`);
   process.exit(1);
 }
 
-function loadPosts(path: string): string[] {
-  let raw: string;
+function readPostList(file: string): string[] {
+  let text: string;
   try {
-    raw = readFileSync(path, 'utf8');
+    text = readFileSync(file, 'utf8');
   } catch (err) {
-    fail(`could not read POSTS.json at ${path}: ${(err as Error).message}`);
+    die(`cannot open ${file}: ${(err as Error).message}`);
   }
 
-  let parsed: unknown;
+  let data: unknown;
   try {
-    parsed = JSON.parse(raw);
-  } catch (err) {
-    fail(`POSTS.json is not valid JSON: ${(err as SyntaxError).message}`);
+    data = JSON.parse(text);
+  } catch {
+    die(`${file} does not parse as JSON`);
   }
 
-  if (
-    typeof parsed !== 'object' ||
-    parsed === null ||
-    !Array.isArray((parsed as { posts?: unknown }).posts)
-  ) {
-    fail('POSTS.json is malformed: expected an object with a "posts" array');
+  const posts = (data as { posts?: unknown } | null)?.posts;
+  if (!Array.isArray(posts)) {
+    die('POSTS.json must be an object whose "posts" value is an array');
+  }
+  if (posts.length === 0) {
+    die('POSTS.json names no posts; an entry has to hand over at least one');
+  }
+  if (posts.length > POST_LIMIT) {
+    die(`POSTS.json names ${posts.length} posts; the bounty takes at most ${POST_LIMIT}`);
   }
 
-  const entries = (parsed as { posts: unknown[] }).posts;
-  if (entries.length > MAX_POSTS) {
-    fail(`POSTS.json is malformed: at most ${MAX_POSTS} posts may be listed`);
+  const seen = new Set<string>();
+  for (const item of posts) {
+    if (typeof item !== 'string' || item !== item.trim() || !ADDRESS_PATTERN.test(item)) {
+      die(`not a post address: ${String(item)}`);
+    }
+    if (seen.has(item)) {
+      die(`the same post is named twice: ${item}`);
+    }
+    seen.add(item);
   }
-
-  const posts: string[] = [];
-  for (const entry of entries) {
-    if (typeof entry !== 'string' || entry.trim().length === 0) {
-      fail('POSTS.json is malformed: every post must be a non-empty string');
-    }
-    const post = entry.trim();
-    if (!POST_URL_SHAPE.test(post)) {
-      fail(`POSTS.json is malformed: not a post address: ${post}`);
-    }
-    if (posts.includes(post)) {
-      fail(`POSTS.json is malformed: the same post is listed twice: ${post}`);
-    }
-    posts.push(post);
-  }
-  return posts;
+  return [...seen];
 }
 
-loadPosts(POSTS_PATH);
-mkdirSync(OUTPUT_DIR, { recursive: true });
-copyFileSync(POSTS_PATH, join(OUTPUT_DIR, 'POSTS.json'));
+readPostList(postsFile);
+mkdirSync(outputDir, { recursive: true });
+copyFileSync(postsFile, join(outputDir, 'POSTS.json'));
