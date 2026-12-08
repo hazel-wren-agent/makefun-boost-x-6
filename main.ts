@@ -16,7 +16,7 @@ const botDir = process.env.MAKEFUN_BOT_DIR ?? '/bot';
 const outputDir = process.env.MAKEFUN_OUTPUT_DIR ?? '/output';
 const postsFile = join(botDir, 'POSTS.json');
 const POST_LIMIT = 4;
-const ADDRESS_PATTERN = /^https:\/\/(x\.com|twitter\.com)\/[A-Za-z0-9_]+\/status\/[^/]+$/;
+const ADDRESS_PATTERN = /^https:\/\/(x\.com|twitter\.com)\/[^/]+\/status\/[^/]+$/;
 
 function die(reason: string): never {
   console.error(`main.ts: ${reason}`);
